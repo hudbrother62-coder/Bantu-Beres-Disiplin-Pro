@@ -1,0 +1,20 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const ts = require('typescript');
+require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,esModuleInterop:true}}).outputText, filename);
+const {buildStudentDocx,buildStudentPdf,studentLetterModel} = require('../app/student-letter-export.ts');
+const {Packer} = require('docx');
+(async()=>{
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAYoz4xgAAAAASUVORK5CYII=','base64');
+const image={data:Uint8Array.from(png),url:'data:image/png;base64,'+png.toString('base64'),width:1,height:1};
+const args={school:{name:'Sekolah Uji',address:'Jalan Uji',postal_code:'12345',phone:'HIDDEN-PHONE',website:'example.test',principal_name:'Kepala Uji'},settings:{show_phone:false,show_website:true,show_stamp:true},student:{name:'Siswa Uji',nis:'0001',class_name:'8A',parent_name:'Wali Uji'},history:[{occurred_at:'2026-11-01',item_name_snapshot:'Catatan uji',type:'violation',points_snapshot:5}],violation:5,achievement:0,score:5,title:'SURAT PEMBINAAN PESERTA DIDIK',number:'001/TEST',extra:'Catatan tambahan'};
+const model=studentLetterModel(args);
+assert.match(model.address,/12345/);assert.match(model.contacts,/example.test/);assert.doesNotMatch(model.contacts,/HIDDEN-PHONE/);assert.equal(model.history[0][2],'+5');
+const assets={logo:image,signature:image,stamp:image};
+const doc=await buildStudentDocx(args,assets);const zip=await Packer.toBuffer(doc);
+assert.equal(zip.subarray(0,2).toString(),'PK');assert.match(zip.toString('latin1'),/word\/media\//);
+const pdf=await buildStudentPdf(args,assets);const out=pdf.output();
+assert.match(out,/\/Subtype\s*\/Image/);assert.match(out,/SURAT PEMBINAAN PESERTA DIDIK/);assert.match(out,/001\/TEST/);assert.doesNotMatch(out,/HIDDEN-PHONE/);
+const minimal=studentLetterModel({...args,settings:{layout:'minimal'}});assert.equal(minimal.formal,false);
+console.log('Student letter DOCX/PDF regression passed');
+})().catch(e=>{console.error(e);process.exitCode=1});
