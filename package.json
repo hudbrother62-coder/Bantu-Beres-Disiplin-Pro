@@ -4,8 +4,9 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
-    "start": "next start"
+    "build": "npm run test:letters && next build",
+    "start": "next start",
+    "test:letters": "node tests/student-letter-export.cjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.6.1",

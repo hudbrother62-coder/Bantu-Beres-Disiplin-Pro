@@ -5,8 +5,8 @@ require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileMo
 const {buildStudentDocx,buildStudentPdf,studentLetterModel} = require('../app/student-letter-export.ts');
 const {Packer} = require('docx');
 (async()=>{
-const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAYoz4xgAAAAASUVORK5CYII=','base64');
-const image={data:Uint8Array.from(png),url:'data:image/png;base64,'+png.toString('base64'),width:1,height:1};
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAwAAAAICAIAAABChommAAAAE0lEQVR4nGP8z0AYMBGhZpgrAgAwUAEPZ+AT8AAAAABJRU5ErkJggg==','base64');
+const image={data:Uint8Array.from(png),url:'data:image/png;base64,'+png.toString('base64'),width:12,height:8};
 const args={school:{name:'Sekolah Uji',address:'Jalan Uji',postal_code:'12345',phone:'HIDDEN-PHONE',website:'example.test',principal_name:'Kepala Uji'},settings:{show_phone:false,show_website:true,show_stamp:true},student:{name:'Siswa Uji',nis:'0001',class_name:'8A',parent_name:'Wali Uji'},history:[{occurred_at:'2026-11-01',item_name_snapshot:'Catatan uji',type:'violation',points_snapshot:5}],violation:5,achievement:0,score:5,title:'SURAT PEMBINAAN PESERTA DIDIK',number:'001/TEST',extra:'Catatan tambahan'};
 const model=studentLetterModel(args);
 assert.match(model.address,/12345/);assert.match(model.contacts,/example.test/);assert.doesNotMatch(model.contacts,/HIDDEN-PHONE/);assert.equal(model.history[0][2],'+5');
