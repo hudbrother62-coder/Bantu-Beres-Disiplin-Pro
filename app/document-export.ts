@@ -142,10 +142,12 @@ export async function exportStudentDocx(args:any){
  const assets=await loadStudentLetterAssets(args);
  const doc=await buildStudentDocx(args,assets);
  saveBlob(await Packer.toBlob(doc),filename(args.title+' '+args.student?.name+' '+args.number)+'.docx');
+ return assets.warnings||[];
 }
 export async function exportStudentPdf(args:any){
  const {buildStudentPdf,loadStudentLetterAssets}=await import('./student-letter-export');
  const assets=await loadStudentLetterAssets(args);
  const doc=await buildStudentPdf(args,assets);
  doc.save(filename(args.title+' '+args.student?.name+' '+args.number)+'.pdf');
+ return assets.warnings||[];
 }
