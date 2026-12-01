@@ -160,8 +160,8 @@ export function ProfessionalReportsPage({school,students,incidents}:any){
    const freshScore=Math.max(0,freshViolation-freshAchievement);
    const documentNumber=await ensureIssued(freshHistory);
    if(!documentNumber)return;
-   await exportStudentPdf({school,settings,student,history:freshHistory,violation:freshViolation,achievement:freshAchievement,score:freshScore,title:docTitles[docType],number:documentNumber,meetingDate,extra});
-   setReportStatus('PDF berhasil dibuat dari data terbaru dan siap dibuka di HP maupun laptop.');
+   const warnings=await exportStudentPdf({school,settings,student,history:freshHistory,violation:freshViolation,achievement:freshAchievement,score:freshScore,title:docTitles[docType],number:documentNumber,meetingDate,extra});
+   setReportStatus(warnings.length?'PDF berhasil diunduh, tetapi '+warnings.join(' dan ')+' gagal dimuat. Periksa gambar di Template Laporan sebelum menggunakan dokumen resmi.':'PDF berhasil dibuat dari data terbaru dan siap dibuka di HP maupun laptop.');
   }catch(e:any){setReportStatus(e?.message||'PDF gagal dibuat.')}finally{setIssuing(false)}
  }
 
@@ -176,8 +176,8 @@ export function ProfessionalReportsPage({school,students,incidents}:any){
    const freshScore=Math.max(0,freshViolation-freshAchievement);
    const documentNumber=await ensureIssued(freshHistory);
    if(!documentNumber)return;
-   await exportStudentDocx({school,settings,student,history:freshHistory,violation:freshViolation,achievement:freshAchievement,score:freshScore,title:docTitles[docType],number:documentNumber,meetingDate,extra});
-   setReportStatus('Word .docx asli berhasil dibuat dari data terbaru. File kompatibel untuk Microsoft Word, WPS Office, dan aplikasi dokumen modern.');
+   const warnings=await exportStudentDocx({school,settings,student,history:freshHistory,violation:freshViolation,achievement:freshAchievement,score:freshScore,title:docTitles[docType],number:documentNumber,meetingDate,extra});
+   setReportStatus(warnings.length?'Word berhasil diunduh, tetapi '+warnings.join(' dan ')+' gagal dimuat. Periksa gambar di Template Laporan sebelum menggunakan dokumen resmi.':'Word .docx asli berhasil dibuat dari data terbaru. File kompatibel untuk Microsoft Word, WPS Office, dan aplikasi dokumen modern.');
   }catch(e:any){setReportStatus(e?.message||'File Word gagal dibuat.')}finally{setWordBusy(false)}
  }
 

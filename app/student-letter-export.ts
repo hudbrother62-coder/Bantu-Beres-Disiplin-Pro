@@ -1,7 +1,7 @@
 'use client';
 
 type LetterAsset={data:Uint8Array;url:string;width:number;height:number};
-type LetterAssets={logo?:LetterAsset;signature?:LetterAsset;stamp?:LetterAsset};
+type LetterAssets={logo?:LetterAsset;signature?:LetterAsset;stamp?:LetterAsset;warnings?:string[]};
 const clean=(v:any)=>String(v??'').trim();
 const dateOnly=(v:any)=>new Date(v).toLocaleDateString('id-ID',{day:'2-digit',month:'long',year:'numeric'});
 export function studentLetterModel(args:any){
@@ -22,27 +22,68 @@ export function studentLetterModel(args:any){
   date:(settings.letter_city||school.city||'................')+', '+dateOnly(new Date()),signer:settings.signer_title||'Kepala Sekolah',principal:school.principal_name||'Nama Kepala Sekolah',nip:school.principal_nip?'NIP. '+school.principal_nip:''
  };
 }
-async function loadAsset(src:string|undefined,label:string):Promise<LetterAsset|undefined>{
+async function downloadAssetBlob(src:string,schoolId:string):Promise<Blob>{
+ try{
+  const response=await fetch(src,{cache:'no-store',signal:AbortSignal.timeout(10000)});
+  if(!response.ok)throw Error('HTTP '+response.status);
+  return await response.blob();
+ }catch(firstError){
+  // Use the authenticated storage client only for an asset belonging to this school.
+  const {sb}=await import('./client');
+  const url=new URL(src,window.location.href);
+  const base=new URL(sb.storage.from('school-assets').getPublicUrl('placeholder').data.publicUrl);
+  const prefix=base.pathname.slice(0,-'placeholder'.length);
+  if(url.origin!==base.origin||!url.pathname.startsWith(prefix))throw firstError;
+  const path=decodeURIComponent(url.pathname.slice(prefix.length));
+  if(!schoolId||!path.startsWith(schoolId+'/reports/')||!/^[-a-zA-Z0-9_]+\/reports\/(logo|signature|stamp)\.[a-zA-Z0-9]+$/.test(path))throw firstError;
+  const {data,error}=await sb.storage.from('school-assets').download(path);
+  if(error||!data)throw firstError;
+  return data;
+ }
+}
+async function decodeAsset(blob:Blob):Promise<{source:CanvasImageSource;width:number;height:number;dispose:()=>void}>{
+ if(typeof createImageBitmap==='function'){
+  try{
+   const bitmap=await createImageBitmap(blob);
+   return {source:bitmap,width:bitmap.width,height:bitmap.height,dispose:()=>bitmap.close()};
+  }catch{/* Older browsers and some image encodings require an HTML image decoder. */}
+ }
+ const url=URL.createObjectURL(blob);
+ try{
+  const img=await new Promise<HTMLImageElement>((resolve,reject)=>{
+   const image=new Image();
+   const timer=setTimeout(()=>{image.src='';reject(Error('Image decode timeout'))},8000);
+   image.onload=()=>{clearTimeout(timer);resolve(image)};
+   image.onerror=()=>{clearTimeout(timer);reject(Error('Image decode failed'))};
+   image.src=url;
+  });
+  return {source:img,width:img.naturalWidth,height:img.naturalHeight,dispose:()=>URL.revokeObjectURL(url)};
+ }catch(error){URL.revokeObjectURL(url);throw error}
+}
+async function loadAsset(src:string|undefined,label:string,schoolId:string):Promise<LetterAsset|undefined>{
  if(!src)return undefined;
  try{
-  const response=await fetch(src,{signal:AbortSignal.timeout(12000)});
-  if(!response.ok)throw Error('HTTP '+response.status);
-  const blob=await response.blob();
-  const bitmap=await createImageBitmap(blob);
+  const blob=await downloadAssetBlob(src,schoolId);
+  const decoded=await decodeAsset(blob);
   try{
-   const scale=Math.min(1,600/Math.max(bitmap.width,bitmap.height));
-   const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+   if(!decoded.width||!decoded.height)throw Error('Invalid image dimensions');
+   const scale=Math.min(1,600/Math.max(decoded.width,decoded.height));
+   const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(decoded.width*scale));canvas.height=Math.max(1,Math.round(decoded.height*scale));
    const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas tidak tersedia');
-   ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+   ctx.drawImage(decoded.source,0,0,canvas.width,canvas.height);
    const url=canvas.toDataURL('image/png');
    return {url,data:Uint8Array.from(atob(url.split(',')[1]),c=>c.charCodeAt(0)),width:canvas.width,height:canvas.height};
-  }finally{bitmap.close()}
+  }finally{decoded.dispose()}
  }catch{throw new Error(label+' gagal dimuat. Periksa gambar di Template Laporan lalu coba unduh kembali.')}
 }
-export async function loadStudentLetterAssets(args:any):Promise<LetterAssets>{
- const s=args.school||{},o=args.settings||{};
- const [logo,signature,stamp]=await Promise.all([loadAsset(s.logo_url,'Logo sekolah'),o.show_signature!==false?loadAsset(s.signature_url,'Tanda tangan'):undefined,o.show_stamp?loadAsset(s.stamp_url,'Stempel'):undefined]);
- return {logo,signature,stamp};
+export async function loadStudentLetterAssets(args:any,loader:typeof loadAsset=loadAsset):Promise<LetterAssets>{
+ const s=args.school||{},o=args.settings||{},id=String(s.id||'');
+ const [logo,signature,stamp]=await Promise.allSettled([loader(s.logo_url,'Logo sekolah',id),o.show_signature!==false?loader(s.signature_url,'Tanda tangan',id):Promise.resolve(undefined),o.show_stamp?loader(s.stamp_url,'Stempel',id):Promise.resolve(undefined)]);
+ if(logo.status==='rejected')throw logo.reason;
+ const warnings:string[]=[];
+ if(signature.status==='rejected')warnings.push('Tanda tangan');
+ if(stamp.status==='rejected')warnings.push('Stempel');
+ return {logo:logo.value,signature:signature.status==='fulfilled'?signature.value:undefined,stamp:stamp.status==='fulfilled'?stamp.value:undefined,warnings};
 }
 function fit(a:LetterAsset,w:number,h:number){const k=Math.min(w/a.width,h/a.height);return {width:Math.max(1,Math.round(a.width*k)),height:Math.max(1,Math.round(a.height*k))}}
 export async function buildStudentDocx(args:any,assets:LetterAssets){

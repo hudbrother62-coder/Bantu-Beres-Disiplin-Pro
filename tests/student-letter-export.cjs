@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const ts = require('typescript');
 require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,esModuleInterop:true}}).outputText, filename);
-const {buildStudentDocx,buildStudentPdf,studentLetterModel} = require('../app/student-letter-export.ts');
+const {buildStudentDocx,buildStudentPdf,studentLetterModel,loadStudentLetterAssets} = require('../app/student-letter-export.ts');
 const {Packer} = require('docx');
 (async()=>{
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAwAAAAICAIAAABChommAAAAE0lEQVR4nGP8z0AYMBGhZpgrAgAwUAEPZ+AT8AAAAABJRU5ErkJggg==','base64');
@@ -16,5 +16,12 @@ assert.equal(zip.subarray(0,2).toString(),'PK');assert.match(zip.toString('latin
 const pdf=await buildStudentPdf(args,assets);const out=pdf.output();
 assert.match(out,/\/Subtype\s*\/Image/);assert.match(out,/SURAT PEMBINAAN PESERTA DIDIK/);assert.match(out,/001\/TEST/);assert.doesNotMatch(out,/HIDDEN-PHONE/);
 const minimal=studentLetterModel({...args,settings:{layout:'minimal'}});assert.equal(minimal.formal,false);
-console.log('Student letter DOCX/PDF regression passed');
+const loaded=await loadStudentLetterAssets({school:{id:'test',logo_url:'logo',signature_url:'signature',stamp_url:'stamp'},settings:{show_stamp:true}},async(src)=>{if(src==='signature')throw Error('decode failed');return image});
+assert.equal(loaded.logo,image);assert.equal(loaded.signature,undefined);assert.equal(loaded.stamp,image);assert.deepEqual(loaded.warnings,['Tanda tangan']);
+await assert.rejects(loadStudentLetterAssets({school:{logo_url:'logo'}},async()=>{throw Error('logo failed')}),/logo failed/);
+const disabled=await loadStudentLetterAssets({school:{signature_url:'signature',stamp_url:'stamp'},settings:{show_signature:false,show_stamp:false}},async(src)=>{if(src)throw Error('Disabled asset must not be loaded');return undefined});
+assert.deepEqual(disabled.warnings,[]);
+assert.equal((await Packer.toBuffer(await buildStudentDocx(args,loaded))).subarray(0,2).toString(),'PK');
+assert.match((await buildStudentPdf(args,loaded)).output(),/\/Subtype\s*\/Image/);
+console.log('Student letter DOCX/PDF and optional asset regression passed');
 })().catch(e=>{console.error(e);process.exitCode=1});
